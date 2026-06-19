@@ -1,111 +1,127 @@
-# Nightly Customer Sync ETL Pipeline
+```
+  ███████╗████████╗██╗     ██████╗ ██╗██████╗ ███████╗██╗     ██╗███╗   ██╗███████╗
+  ██╔════╝╚══██╔══╝██║     ██╔══██╗██║██╔══██╗██╔════╝██║     ██║████╗  ██║██╔════╝
+  █████╗     ██║   ██║     ██████╔╝██║██████╔╝█████╗  ██║     ██║██╔██╗ ██║█████╗
+  ██╔══╝     ██║   ██║     ██╔═══╝ ██║██╔═══╝ ██╔══╝  ██║     ██║██║╚██╗██║██╔══╝
+  ███████╗   ██║   ███████╗██║     ██║██║     ███████╗███████╗██║██║ ╚████║███████╗
+  ╚══════╝   ╚═╝   ╚══════╝╚═╝     ╚═╝╚═╝     ╚══════╝╚══════╝╚═╝╚═╝  ╚═══╝╚══════╝
+```
 
-Syncs pending customer records from a legacy MySQL database into HubSpot every night at 2:00 AM. Built for high volume (~50k records) with memory-safe pagination, data transformation, and API rate limiting.
+**High Volume Nightly Sync** · Legacy DB → Marketing Platform
 
-## What it does
+```
+  ⬡ Extract          ◈ Transform         ⬢ Load
+  MySQL · 500/page   phones · dates      HubSpot · 50/batch
+```
 
-| Stage | Behavior |
-|-------|----------|
-| **Trigger** | `node-cron` runs on `CRON_SCHEDULE` (default `0 2 * * *`) |
-| **Extract** | Keyset-paginated MySQL query — 500 rows/page, never loads all records into memory |
-| **Transform** | Normalizes emails, formats phones to E.164, standardizes dates to ISO |
-| **Load** | Upserts to HubSpot in batches of 50 with a 2s pause between batches |
-| **Track** | Marks rows `synced` or `failed` in MySQL for idempotent re-runs |
+Nightly sync of customer records from a legacy database (MySQL) into HubSpot. Built to handle **~50,000 records** without overloading memory or hitting API rate limits.
 
-## Quick start
+## What is this?
+
+A production ready **ETL pipeline** (Extract, Transform, Load) that runs on a schedule and moves customer data from an old system into HubSpot for marketing and sales.
+
+**Extract:** Pulls records from MySQL in pages of 500, not all at once.
+
+**Transform:** Cleans emails, phone numbers, and dates into a consistent format.
+
+**Load:** Sends contacts to HubSpot in batches of 50, with pauses so you don't get rate limited.
+
+Runs every night at **2:00 AM** by default. Tracks which rows synced successfully and which failed.
+
+## Use cases
+
+**Nightly CRM sync:** Keep HubSpot up to date with customers from a legacy MySQL database or internal CRM.
+
+**Large migrations:** Move tens of thousands of contacts without loading everything into memory or tripping HubSpot's API limits.
+
+**Repeatable runs:** Re-run safely. Already synced records are tracked so you don't duplicate work.
+
+**Portfolio / learning:** Demonstrates pagination, batching, rate limiting, and scheduled jobs in a real world ETL flow.
+
+## Try it in 2 minutes
+
+No Docker, no HubSpot account, and no database setup required.
 
 ```bash
-# 1. Install dependencies
+git clone git@github.com:ngk1004/ETL-Pipeline.git
+cd ETL-Pipeline
+npm install
+npm run demo
+```
+
+You'll see a live run with **1,500 sample records**: extract, transform, batch load, and a success summary.
+
+See all commands:
+
+```bash
+npm run help
+```
+
+Stress test at 50k records:
+
+```bash
+npm run demo:scale
+```
+
+## Run it for real (MySQL + HubSpot)
+
+### Prerequisites
+
+1. [Node.js](https://nodejs.org/) 20+
+2. [Docker](https://www.docker.com/) for local MySQL (optional if you already have MySQL)
+3. A [HubSpot Private App](https://developers.hubspot.com/docs/api/private-apps) token with **crm.objects.contacts.write**
+
+### Steps
+
+```bash
 npm install
 
-# 2. Start local MySQL with sample data
 npm run docker:up
 npm run seed
 
-# 3. Configure (copy and edit)
 cp .env.example .env
-# Set HUBSPOT_ACCESS_TOKEN, or use mock mode for local testing:
-echo "USE_MOCK_HUBSPOT=true" >> .env
+# Edit .env: set HUBSPOT_ACCESS_TOKEN (and MYSQL_* if not using Docker defaults)
 
-# 4. Run once
 npm run run-once
 
-# 5. Run on schedule (2 AM nightly)
+npm run build
 npm start
 ```
 
+For local testing without HubSpot, add to `.env`:
+
+```
+USE_MOCK_HUBSPOT=true
+```
+
+## Common commands
+
+| Command | What it does |
+|---------|----------------|
+| `npm run help` | Show all commands with the project banner |
+| `npm run demo` | Polished demo run, great for screen recordings |
+| `npm run verify` | Same pipeline test, plain terminal output |
+| `npm run run-once` | Single production run (needs `.env` + MySQL) |
+| `npm start` | Nightly scheduler |
+| `npm test` | Run the test suite |
+
 ## Configuration
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `MYSQL_*` | — | Source database connection |
-| `HUBSPOT_ACCESS_TOKEN` | — | HubSpot Private App token (`crm.objects.contacts.write`) |
-| `EXTRACT_PAGE_SIZE` | `500` | Rows per extraction page |
-| `LOAD_BATCH_SIZE` | `50` | Contacts per HubSpot API call |
-| `LOAD_BATCH_DELAY_MS` | `2000` | Pause between load batches (rate limiting) |
-| `CRON_SCHEDULE` | `0 2 * * *` | Nightly trigger (cron syntax) |
-| `USE_MOCK_HUBSPOT` | — | Set `true` to skip HubSpot API (local dev) |
+Copy `.env.example` to `.env` and fill in your values. The most important ones:
 
-## HubSpot setup
+| Variable | Description |
+|----------|-------------|
+| `HUBSPOT_ACCESS_TOKEN` | Your HubSpot Private App token |
+| `MYSQL_HOST`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE` | Source database |
+| `CRON_SCHEDULE` | When to run (default: `0 2 * * *` = 2 AM daily) |
+| `USE_MOCK_HUBSPOT` | Set to `true` to skip HubSpot API calls during dev |
 
-1. Create a [Private App](https://developers.hubspot.com/docs/api/private-apps) in HubSpot.
-2. Grant **crm.objects.contacts.write** scope.
-3. Copy the access token to `HUBSPOT_ACCESS_TOKEN`.
+See `.env.example` for pagination and batch size tuning.
 
-## Scale testing (50k records)
+## Requirements
 
-```bash
-node scripts/generate-seed.js 50000
-docker compose exec -T mysql mysql -uetl -petl_secret etl_legacy < scripts/seed-large.sql
-USE_MOCK_HUBSPOT=true npm run run-once
-```
+Node.js 20+ and npm.
 
-## Production deployment
+## License
 
-```bash
-docker build -t etl-pipeline .
-docker run -d --env-file .env --name etl etl-pipeline
-```
-
-Run as a systemd service, Kubernetes CronJob, or any container host. Secrets should come from your vault/secret manager — never commit `.env`.
-
-## Security
-
-- Credentials loaded from environment only (validated with Zod at startup)
-- Non-root Docker user
-- Parameterized SQL queries (no injection)
-- HubSpot token sent via `Authorization: Bearer` header only
-- Failed records marked separately — no silent data loss
-
-## Tests
-
-```bash
-npm test          # unit + integration tests
-npm run verify    # full e2e (SQLite + mock HubSpot, 1,500 records)
-npm run verify:scale  # 50,000 record scale test (no Docker required)
-```
-
-With Docker for MySQL:
-
-```bash
-npm run docker:up && npm run seed
-USE_MOCK_HUBSPOT=true npm run run-once
-```
-
-## Architecture
-
-```
-CRON (2 AM)
-    │
-    ▼
-MySQL Extract ──► paginate 500/page (keyset cursor)
-    │
-    ▼
-Transform ──► phone E.164, dates ISO, email lowercase
-    │
-    ▼
-HubSpot Load ──► batch 50, pause 2s, retry on 429
-    │
-    ▼
-MySQL Update ──► mark synced / failed
-```
+MIT
