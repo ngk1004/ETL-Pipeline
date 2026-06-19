@@ -1,5 +1,6 @@
 import "dotenv/config";
 import cron from "node-cron";
+import { showIntro } from "./cli/banner.js";
 import { loadConfig } from "./config.js";
 import { createLogger } from "./logger.js";
 import { MySqlExtractor } from "./extract/mysql.js";
@@ -8,8 +9,13 @@ import { runPipeline } from "./pipeline.js";
 
 const runOnce = process.argv.includes("--once");
 const useMock = process.env.USE_MOCK_HUBSPOT === "true";
+const plain = process.argv.includes("--plain");
 
 async function main(): Promise<void> {
+  if (!plain) {
+    await showIntro({ mode: "start" });
+  }
+
   const config = loadConfig();
   const log = createLogger(config);
 
